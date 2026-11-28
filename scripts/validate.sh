@@ -25,7 +25,8 @@ case "${command_words[0]:-}" in
     [ "${#command_words[@]}" -eq 1 ] || die "input 'command' takes no arguments after '${command_words[0]}'; put flags in 'args'"
     ;;
   run)
-    [ "${#command_words[@]}" -eq 2 ] || die "input 'command' must name one hook after 'run', such as 'run pre-commit'"
+    [ "${#command_words[@]}" -eq 2 ] && [[ "${command_words[1]}" != -* ]] ||
+      die "input 'command' must name one hook after 'run', such as 'run pre-commit'; put flags in 'args'"
     ;;
   *) die "input 'command' must be 'check', 'fix' or 'run <hook>', got '$INPUT_COMMAND'" ;;
 esac

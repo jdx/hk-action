@@ -167,6 +167,15 @@ jobs:
           command: check --all
           working-directory: ${{ steps.fixture.outputs.seed }}
 
+      - name: A flag where the hook name goes
+        id: bad-hook
+        continue-on-error: true
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          command: run --all
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
       - name: A release that does not exist
         id: missing-release
         continue-on-error: true
@@ -180,11 +189,13 @@ jobs:
           NO_VERSION: ${{ steps.no-version.outcome }}
           LATEST: ${{ steps.latest.outcome }}
           BAD_COMMAND: ${{ steps.bad-command.outcome }}
+          BAD_HOOK: ${{ steps.bad-hook.outcome }}
           MISSING_RELEASE: ${{ steps.missing-release.outcome }}
         run: |
           test "$NO_VERSION" = failure
           test "$LATEST" = failure
           test "$BAD_COMMAND" = failure
+          test "$BAD_HOOK" = failure
           test "$MISSING_RELEASE" = failure
 
       # The install above put hk on PATH; reuse it without downloading.

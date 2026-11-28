@@ -125,6 +125,9 @@ install_hk() {
 use_existing_hk() {
   local found reported
   found=$(command -v hk) || die "install is false but no hk is on PATH; install it first (for example with jdx/mise-action) or set install: true"
+  # A relative PATH entry would point elsewhere once run.sh enters
+  # working-directory.
+  found="$(cd "$(dirname "$found")" && pwd)/$(basename "$found")"
   reported=$(hk_version_of "$found")
   if [ -n "${INPUT_VERSION:-}" ] && [ "$reported" != "${INPUT_VERSION#v}" ]; then
     die "hk on PATH ($found) is version '$reported', but input 'version' asks for '${INPUT_VERSION#v}'"

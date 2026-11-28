@@ -75,13 +75,17 @@ abs() {
     *) native_path "$PWD/$1" ;;
   esac
 }
+# hk resolves a relative report path from the repository root, not from
+# working-directory, so pass it the same absolute path the output names.
 if [ -n "$INPUT_SARIF" ]; then
-  reports+=(--sarif "$INPUT_SARIF")
-  output sarif "$(abs "$INPUT_SARIF")"
+  sarif=$(abs "$INPUT_SARIF")
+  reports+=(--sarif "$sarif")
+  output sarif "$sarif"
 fi
 if [ -n "$INPUT_JUNIT_XML" ]; then
-  reports+=(--junit-xml "$INPUT_JUNIT_XML")
-  output junit-xml "$(abs "$INPUT_JUNIT_XML")"
+  junit=$(abs "$INPUT_JUNIT_XML")
+  reports+=(--junit-xml "$junit")
+  output junit-xml "$junit"
 fi
 [ "$annotations" = false ] || reports+=(--github-annotations)
 output github-annotations "$annotations"

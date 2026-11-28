@@ -130,6 +130,7 @@ interpreted, so arguments cannot contain spaces.
 permissions:
   contents: read
   security-events: write
+  actions: read # needed by upload-sarif in private repositories
 
 steps:
   - uses: actions/checkout@v7
