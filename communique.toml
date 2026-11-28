@@ -1,0 +1,19 @@
+context = """
+hk-action is a GitHub composite action for hk (https://github.com/jdx/hk), a git hook manager
+and project linting tool. The action installs a pinned hk release (verifying its checksum and
+build attestation), optionally runs `mise install` through jdx/mise-action, and runs `hk check`
+(or `hk fix` / `hk run <hook>`) on all files or only on files changed since a base commit. On
+hk releases that support it, findings are shown as GitHub annotations with a job summary, and
+SARIF and JUnit XML reports can be written for other tools.
+"""
+
+system_extra = """
+This action is pre-v1, and the README says so at the top. Inputs, outputs and behavior may
+change incompatibly between releases, including under the floating v0 tag. Match that. Do not
+imply production readiness or use marketing language. Describe what changed and why, call out
+breaking changes and anything that requires a workflow edit plainly, and mention
+security-relevant changes to how tokens, downloads or verification are handled.
+"""
+
+[defaults]
+emoji = false

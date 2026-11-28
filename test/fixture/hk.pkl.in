@@ -1,0 +1,26 @@
+// Two checks over *.txt with no tools beyond a POSIX shell, grep and sed:
+// one that passes on the fixture's files and one that fails when a file says
+// TODO. @HK_VERSION@ is replaced by test/fixture.sh.
+amends "package://github.com/jdx/hk/releases/download/v@HK_VERSION@/hk@@HK_VERSION@#/Config.pkl"
+
+local linters = new Mapping<String, Step> {
+  // `sh` explicitly, so the same commands run on Windows (Git for Windows' sh).
+  // Passes: no fixture file ends a line with a space.
+  ["trailing-space"] {
+    glob = "*.txt"
+    shell = "sh -c"
+    check = #"! grep -n ' $' {{files}} /dev/null"#
+  }
+  // Fails on any TODO, printing gcc-style findings so --sarif and
+  // --github-annotations have a file and line to point at.
+  ["no-todo"] {
+    glob = "*.txt"
+    shell = "sh -c"
+    check = #"out=$(grep -Hn TODO {{files}} /dev/null) || exit 0; printf '%s\n' "$out" | sed 's/^\([^:]*\):\([0-9]*\):/\1:\2:1: error: /'; exit 1"#
+    diagnostic_format = "gcc"
+  }
+}
+
+hooks {
+  ["check"] { steps = linters }
+}

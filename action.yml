@@ -1,0 +1,176 @@
+name: hk
+description: Install a pinned hk release and run hk check, with findings as GitHub annotations
+author: jdx
+branding:
+  icon: check-square
+  color: gray-dark
+
+inputs:
+  version:
+    description: >-
+      hk release to install, such as `2.14.0`. Required unless `install` is
+      false. There is no default and no `latest`: a new hk release can bring
+      new rules, so it should reach CI in a commit that changes this line.
+    required: false
+    default: ""
+  install:
+    description: >-
+      Download hk from its GitHub release. When false, use the hk already on
+      PATH (for example one installed by jdx/mise-action); `version`, if set,
+      must then match it.
+    required: false
+    default: "true"
+  verify-attestation:
+    description: >-
+      Verify the downloaded release asset's build provenance with
+      `gh attestation verify`, accepting only attestations signed by jdx/hk's
+      release workflow. Needs the GitHub CLI on the runner. The asset's
+      SHA-256 is always checked against the release whether or not this is on.
+    required: false
+    default: "true"
+  mise:
+    description: >-
+      Run jdx/mise-action in `working-directory` first, which installs mise
+      and runs `mise install`, so the tools your hk steps call are on PATH.
+      Leave false if an earlier step already set up mise or the tools.
+    required: false
+    default: "false"
+  working-directory:
+    description: Directory inside the repository to run hk in.
+    required: false
+    default: "."
+  command:
+    description: >-
+      The hk command to run: `check`, `fix`, or `run <hook>` such as
+      `run pre-commit`.
+    required: false
+    default: check
+  files:
+    description: >-
+      Which files to select. `all` passes `--all`. `changed` passes
+      `--from-ref <base> --to-ref HEAD`, so only files changed since `base`
+      are checked. `none` passes neither, for when `args` selects files.
+    required: false
+    default: all
+  base:
+    description: >-
+      Commit or branch to compare with when `files` is `changed`. Defaults to
+      the pull request's base commit, or on a push the commit before it. The
+      action fetches it if the checkout lacks it. With no base (a new
+      branch's first push, a manual run) all files are checked.
+    required: false
+    default: ${{ github.event.pull_request.base.sha || github.event.before }}
+  args:
+    description: >-
+      Extra arguments for hk, split on whitespace, such as
+      `--slow --no-fail-fast`. Quoting is not interpreted.
+    required: false
+    default: ""
+  github-annotations:
+    description: >-
+      Pass `--github-annotations`, which turns each finding into an inline
+      annotation and writes a job summary. `auto` uses it when the installed
+      hk has the flag and warns when it does not; `true` fails without it;
+      `false` never passes it.
+    required: false
+    default: auto
+  sarif:
+    description: >-
+      Write normalized diagnostics as SARIF to this path (relative to
+      `working-directory`), for example to upload with
+      github/codeql-action/upload-sarif. Empty writes none.
+    required: false
+    default: ""
+  junit-xml:
+    description: >-
+      Write step results as JUnit XML to this path (relative to
+      `working-directory`), for test-report viewers. Empty writes none.
+    required: false
+    default: ""
+  fail-on-error:
+    description: >-
+      Fail the step when hk exits non-zero. When false the step passes and
+      the `exit-code` output says what hk returned.
+    required: false
+    default: "true"
+  token:
+    description: >-
+      Token used to read hk's release from the GitHub API, verify its
+      attestation, fetch the `base` commit, and (with `mise`) install tools.
+      Read access is enough.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: Version of the hk that ran.
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: Path of the hk binary.
+    value: ${{ steps.install.outputs.path }}
+  exit-code:
+    description: hk's exit status. Empty if hk did not run.
+    value: ${{ steps.run.outputs.exit-code }}
+  github-annotations:
+    description: Whether `--github-annotations` was passed (`true` or `false`).
+    value: ${{ steps.run.outputs.github-annotations }}
+  sarif:
+    description: Absolute path of the SARIF file, when `sarif` was set.
+    value: ${{ steps.run.outputs.sarif }}
+  junit-xml:
+    description: Absolute path of the JUnit XML file, when `junit-xml` was set.
+    value: ${{ steps.run.outputs.junit-xml }}
+
+runs:
+  using: composite
+  steps:
+    # Inputs reach scripts through env only, never through ${{ }} in a run
+    # block, so no input value is ever parsed as shell.
+    - name: Validate inputs
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_INSTALL: ${{ inputs.install }}
+        INPUT_VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
+        INPUT_MISE: ${{ inputs.mise }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_GITHUB_ANNOTATIONS: ${{ inputs.github-annotations }}
+        INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/validate.sh"
+
+    - name: Set up mise
+      if: inputs.mise == 'true' || inputs.mise == 'True' || inputs.mise == 'TRUE'
+      uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+      with:
+        working_directory: ${{ inputs.working-directory }}
+        github_token: ${{ inputs.token }}
+
+    # After mise, so a pinned hk from this action comes first on PATH even
+    # when mise.toml also lists hk.
+    - name: Install hk
+      id: install
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_INSTALL: ${{ inputs.install }}
+        INPUT_VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
+        INPUT_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install.sh"
+
+    - name: Run hk
+      id: run
+      shell: bash
+      env:
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_GITHUB_ANNOTATIONS: ${{ inputs.github-annotations }}
+        INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_JUNIT_XML: ${{ inputs.junit-xml }}
+        INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        INPUT_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"

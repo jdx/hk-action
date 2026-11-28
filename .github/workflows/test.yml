@@ -1,0 +1,289 @@
+name: test
+
+# Runs the action end to end against a throwaway fixture repository
+# (test/fixture.sh) with two hk steps over *.txt: `trailing-space`, which
+# passes, and `no-todo`, which fails on any file containing TODO. The fixture
+# has three commits: a clean one, one adding todo.txt, and one editing
+# clean.txt. The checkout under test is a depth-1 clone of the last, so
+# changed-files mode has to fetch its base the way it would after
+# actions/checkout.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The newest hk release. Bump it with the action's examples. Releases from
+  # jdx/hk#1938 on have --github-annotations; when this reaches one, change
+  # the annotations steps below to expect it.
+  HK_VERSION: "2.14.0"
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the fixture
+        id: fixture
+        run: |
+          root="$(cd "$RUNNER_TEMP" && pwd)/fixture"
+          clean=$(test/fixture.sh init "$root" "$HK_VERSION")
+          todo=$(test/fixture.sh commit "$root" todo.txt "TODO: write this")
+          head=$(test/fixture.sh commit "$root" clean.txt "still clean")
+          test/fixture.sh clone "$root" "$root/work" "$head"
+          {
+            echo "work=$root/work"
+            echo "clean=$clean"
+            echo "todo=$todo"
+          } >> "$GITHUB_OUTPUT"
+
+      # --- passing: only clean.txt changed since the TODO commit -------------
+
+      - name: Check changed files, expecting a pass
+        id: pass
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.work }}
+          files: changed
+          base: ${{ steps.fixture.outputs.todo }}
+          junit-xml: pass.junit.xml
+
+      - name: Check the pass
+        env:
+          VERSION: ${{ steps.pass.outputs.version }}
+          EXIT_CODE: ${{ steps.pass.outputs.exit-code }}
+          JUNIT: ${{ steps.pass.outputs.junit-xml }}
+        run: |
+          test "$VERSION" = "$HK_VERSION"
+          test "$EXIT_CODE" = 0
+          grep -q 'failures="0"' "$JUNIT"
+
+      # --- failing: every file, including todo.txt ---------------------------
+
+      - name: Check all files, expecting a failure
+        id: fail
+        continue-on-error: true
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.work }}
+          files: all
+          sarif: hk.sarif
+          junit-xml: fail.junit.xml
+
+      - name: Check the failure and its reports
+        env:
+          OUTCOME: ${{ steps.fail.outcome }}
+          EXIT_CODE: ${{ steps.fail.outputs.exit-code }}
+          SARIF: ${{ steps.fail.outputs.sarif }}
+          JUNIT: ${{ steps.fail.outputs.junit-xml }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$EXIT_CODE" = 1
+          jq -e '[.runs[].results[] | select(.locations[0].physicalLocation.artifactLocation.uri == "todo.txt")] | length == 1' "$SARIF"
+          grep -q '<testcase name="no-todo"' "$JUNIT"
+          grep -q 'failures="1"' "$JUNIT"
+
+      - name: Changed since the first commit includes todo.txt
+        id: changed-fail
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.work }}
+          files: changed
+          base: ${{ steps.fixture.outputs.clean }}
+          fail-on-error: "false"
+
+      - name: Check fail-on-error false reported the failure
+        env:
+          OUTCOME: ${{ steps.changed-fail.outcome }}
+          EXIT_CODE: ${{ steps.changed-fail.outputs.exit-code }}
+        run: |
+          test "$OUTCOME" = success
+          test "$EXIT_CODE" = 1
+
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the fixture
+        id: fixture
+        run: |
+          root="$RUNNER_TEMP/fixture"
+          test/fixture.sh init "$root" "$HK_VERSION" >/dev/null
+          echo "seed=$root/seed" >> "$GITHUB_OUTPUT"
+
+      - name: No version
+        id: no-version
+        continue-on-error: true
+        uses: $/
+        with:
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
+      - name: A version that is not a release number
+        id: latest
+        continue-on-error: true
+        uses: $/
+        with:
+          version: latest
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
+      - name: Flags in command
+        id: bad-command
+        continue-on-error: true
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          command: check --all
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
+      - name: A release that does not exist
+        id: missing-release
+        continue-on-error: true
+        uses: $/
+        with:
+          version: "0.0.999"
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
+      - name: Check each was rejected
+        env:
+          NO_VERSION: ${{ steps.no-version.outcome }}
+          LATEST: ${{ steps.latest.outcome }}
+          BAD_COMMAND: ${{ steps.bad-command.outcome }}
+          MISSING_RELEASE: ${{ steps.missing-release.outcome }}
+        run: |
+          test "$NO_VERSION" = failure
+          test "$LATEST" = failure
+          test "$BAD_COMMAND" = failure
+          test "$MISSING_RELEASE" = failure
+
+      # The install above put hk on PATH; reuse it without downloading.
+      - name: Install once
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
+      - name: Use the hk on PATH
+        id: on-path
+        uses: $/
+        with:
+          install: "false"
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.seed }}
+          files: none
+          args: --step trailing-space
+
+      - name: A version that differs from the hk on PATH
+        id: path-mismatch
+        continue-on-error: true
+        uses: $/
+        with:
+          install: "false"
+          version: "2.13.0"
+          working-directory: ${{ steps.fixture.outputs.seed }}
+
+      # With no base (a new branch's first push), changed means all.
+      - name: Changed with no base
+        id: no-base
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.seed }}
+          files: changed
+          base: "0000000000000000000000000000000000000000"
+
+      # HK_VERSION predates --github-annotations: auto skips it with a
+      # warning, true refuses to run without it.
+      - name: Annotations required
+        id: annotations-required
+        continue-on-error: true
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.seed }}
+          github-annotations: "true"
+
+      - name: Check the PATH, base and annotation cases
+        env:
+          ON_PATH: ${{ steps.on-path.outputs.path }}
+          ON_PATH_EXIT: ${{ steps.on-path.outputs.exit-code }}
+          MISMATCH: ${{ steps.path-mismatch.outcome }}
+          NO_BASE: ${{ steps.no-base.outcome }}
+          NO_BASE_ANNOTATIONS: ${{ steps.no-base.outputs.github-annotations }}
+          REQUIRED: ${{ steps.annotations-required.outcome }}
+        run: |
+          case "$ON_PATH" in "$RUNNER_TEMP"/hk-action/*) ;; *) echo "unexpected hk: $ON_PATH"; exit 1 ;; esac
+          test "$ON_PATH_EXIT" = 0
+          test "$MISMATCH" = failure
+          test "$NO_BASE" = success
+          test "$NO_BASE_ANNOTATIONS" = false
+          test "$REQUIRED" = failure
+
+  mise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # A step that needs a tool only mise.toml provides.
+      - name: Create the fixture with a mise.toml
+        id: fixture
+        run: |
+          root="$RUNNER_TEMP/fixture"
+          test/fixture.sh init "$root" "$HK_VERSION" >/dev/null
+          printf '[tools]\njq = "1.7.1"\n' > "$root/seed/mise.toml"
+          echo "seed=$root/seed" >> "$GITHUB_OUTPUT"
+
+      - name: Run with mise
+        id: hk
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.seed }}
+          mise: "true"
+          files: none
+          args: --step trailing-space
+
+      - name: mise installed the tool
+        working-directory: ${{ steps.fixture.outputs.seed }}
+        env:
+          EXIT_CODE: ${{ steps.hk.outputs.exit-code }}
+        run: |
+          test "$EXIT_CODE" = 0
+          mise which jq
+          test "$(mise exec -- jq --version)" = jq-1.7.1

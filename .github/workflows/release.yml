@@ -1,0 +1,71 @@
+name: release
+
+# Tags a merged release pull request and publishes its GitHub release, then
+# rewrites the release notes with communique. Adapted from jdx/mise-action.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+# A release publishes tags, so a second run for the same pull request waits
+# rather than cancelling one that is partway through.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'jdx/hk-action' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'release')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the vX.Y.Z and vX tags, and the GitHub release
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The squash commit the release PR became on main. The event's
+          # default ref is the synthetic merge ref, and main may have moved
+          # on since; both jobs read VERSION from this one commit.
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: gh
+      - name: Tag and release
+        run: ./scripts/release/postversion.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  enhance-release:
+    needs: [release]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The squash commit the release PR became on main. The event's
+          # default ref is the synthetic merge ref, and main may have moved
+          # on since; both jobs read VERSION from this one commit.
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: communique
+      - name: Rewrite the release notes with communique
+        run: |
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          communique generate "$tag" --github-release
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_GITHUB_TOKEN }}
