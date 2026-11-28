@@ -10,10 +10,11 @@ on:
 
 permissions: {}
 
-# A release publishes tags, so a second run for the same pull request waits
-# rather than cancelling one that is partway through.
+# One release at a time, across all pull requests: two runs moving the
+# floating major tag at once could leave it on the older release. A queued run
+# waits rather than cancelling one that is partway through.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:

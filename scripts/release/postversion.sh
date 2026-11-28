@@ -25,8 +25,21 @@ git merge-base --is-ancestor "$head_sha" origin/main || {
   exit 1
 }
 
-git tag "v$VERSION" || echo "Tag v$VERSION already exists locally"
-git push origin "v$VERSION" || echo "Tag v$VERSION already exists on remote"
+# A rerun may find v$VERSION already published. Accept that only if it tags
+# this commit; anything else would leave vX.Y.Z and vX on different code.
+# For an annotated tag, the peeled ^{} line holds the commit.
+remote_sha="$(git ls-remote origin "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}" |
+  awk '$2 ~ /\^\{\}$/ {peeled = $1} {plain = $1} END {print (peeled != "" ? peeled : plain)}')"
+if [ -n "$remote_sha" ]; then
+  [ "$remote_sha" = "$head_sha" ] || {
+    echo "v$VERSION already exists on the remote at $remote_sha, not $head_sha; refusing to continue" >&2
+    exit 1
+  }
+  echo "Tag v$VERSION already exists on the remote at $head_sha"
+else
+  git tag -f "v$VERSION" "$head_sha"
+  git push origin "refs/tags/v$VERSION"
+fi
 
 # Pre-v1, the floating v0 tag moves across breaking changes too. The README
 # says to pin a full SHA or an exact tag for that reason.

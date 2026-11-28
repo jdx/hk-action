@@ -71,6 +71,16 @@ install_hk() {
   esac
   asset="hk-$target.$ext"
   dir="$HK_ACTION_DIR/hk-$version-$target"
+  local verify
+  verify=$(bool verify-attestation "$INPUT_VERIFY_ATTESTATION")
+
+  # An earlier step in this job may have installed this version. Reuse it
+  # only if it was checked at least as strictly as this step asks: a copy
+  # installed with verify-attestation: false is downloaded and verified again.
+  if [ -x "$dir/$exe" ] && [ "$verify" = true ] && [ ! -f "$dir/.attested" ]; then
+    echo "hk $version was installed here without an attestation check; downloading it again to verify it"
+    rm -rf "${dir:?}"
+  fi
 
   if [ ! -x "$dir/$exe" ]; then
     local tmp url want got
@@ -85,9 +95,7 @@ install_hk() {
     got="sha256:$(sha256_of "$tmp/$asset")"
     [ "$got" = "$want" ] || die "checksum mismatch for $asset: got $got, the release lists $want"
 
-    if [ "$(bool verify-attestation "$INPUT_VERIFY_ATTESTATION")" = true ]; then
-      verify_attestation "$tmp/$asset"
-    fi
+    [ "$verify" = false ] || verify_attestation "$tmp/$asset"
 
     mkdir -p "$tmp/x"
     if [ "$ext" = zip ]; then
@@ -102,6 +110,7 @@ install_hk() {
     [ -f "$tmp/x/$exe" ] || die "$asset does not contain $exe at its root"
     mkdir -p "$dir"
     install -m 0755 "$tmp/x/$exe" "$dir/$exe"
+    [ "$verify" = false ] || : >"$dir/.attested"
     rm -rf "$tmp"
   fi
 
