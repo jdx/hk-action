@@ -10,6 +10,12 @@ on:
 
 permissions: {}
 
+# Per pull request, so runs for different pull requests never displace each
+# other. The release job below adds a group shared by all releases.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
 jobs:
   release:
     if: >-
