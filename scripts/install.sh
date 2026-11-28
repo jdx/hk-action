@@ -131,5 +131,5 @@ else
 fi
 
 hk=$(state_get HK)
-output path "$hk"
+output path "$(native_path "$hk")"
 output version "$(hk_version_of "$hk")"

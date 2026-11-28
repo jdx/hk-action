@@ -202,7 +202,10 @@ jobs:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.seed }}
           files: none
-          args: --step trailing-space
+          # A block scalar: every line's words are arguments.
+          args: |
+            --step
+            trailing-space
 
       - name: A version that differs from the hk on PATH
         id: path-mismatch

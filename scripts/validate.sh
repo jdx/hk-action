@@ -18,7 +18,8 @@ if [ -n "$INPUT_VERSION" ]; then
     die "input 'version' must be an exact release such as '2.14.0', got '$INPUT_VERSION'"
 fi
 
-read -r -a command_words <<<"$INPUT_COMMAND"
+command_words=()
+split_words command_words "$INPUT_COMMAND"
 case "${command_words[0]:-}" in
   check | fix)
     [ "${#command_words[@]}" -eq 1 ] || die "input 'command' takes no arguments after '${command_words[0]}'; put flags in 'args'"

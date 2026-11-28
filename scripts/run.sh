@@ -10,8 +10,9 @@ cd "${INPUT_WORKING_DIRECTORY:-.}"
 git rev-parse --git-dir >/dev/null 2>&1 ||
   die "working-directory '${INPUT_WORKING_DIRECTORY:-.}' is not inside a git repository; check out the repository first (actions/checkout)"
 
-read -r -a cmd <<<"$INPUT_COMMAND"
-read -r -a extra <<<"$INPUT_ARGS"
+cmd=() extra=()
+split_words cmd "$INPUT_COMMAND"
+split_words extra "$INPUT_ARGS"
 
 # A commit that exists here, or that can be fetched. Without it hk would
 # compare against an empty tree and check every file, which looks like a pass
@@ -70,8 +71,8 @@ esac
 reports=()
 abs() {
   case "$1" in
-    /* | [A-Za-z]:[\\/]*) echo "$1" ;;
-    *) echo "$PWD/$1" ;;
+    /* | [A-Za-z]:[\\/]*) native_path "$1" ;;
+    *) native_path "$PWD/$1" ;;
   esac
 }
 if [ -n "$INPUT_SARIF" ]; then

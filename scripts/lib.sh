@@ -53,11 +53,30 @@ state_get() {
   sed -n "s/^${key}=//p" "$HK_ACTION_STATE" | tail -n1
 }
 
+# Split $2 on any whitespace, newlines included, into the array named $1, so
+# an input written as a YAML block scalar keeps every line.
+split_words() {
+  # shellcheck disable=SC2034
+  IFS=$' \t\n' read -r -d '' -a "$1" <<<"$2" || true
+}
+
+# A path other programs on the runner can open. On Windows, Git Bash paths
+# such as /d/a/x become D:/a/x, which Node actions and Windows tools accept.
+native_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -m "$1"
+  else
+    echo "$1"
+  fi
+}
+
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
+    # Read from stdin: given a path with a backslash (any Windows path),
+    # sha256sum escapes the line and prefixes the hash with a backslash.
+    sha256sum <"$1" | awk '{print $1}'
   else
-    shasum -a 256 "$1" | awk '{print $1}'
+    shasum -a 256 <"$1" | awk '{print $1}'
   fi
 }
 
