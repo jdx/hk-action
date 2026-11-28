@@ -10,13 +10,6 @@ on:
 
 permissions: {}
 
-# One release at a time, across all pull requests: two runs moving the
-# floating major tag at once could leave it on the older release. A queued run
-# waits rather than cancelling one that is partway through.
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
   release:
     if: >-
@@ -26,6 +19,15 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'release')
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # One release at a time, across all pull requests: two runs moving the
+    # floating major tag at once could leave it on the older release. On the
+    # job, not the workflow, so only merged release pull requests join the
+    # group: a job its `if` skips never does, and an unrelated pull request's
+    # run cannot displace a queued release. A queued run waits rather than
+    # cancelling one that is partway through.
+    concurrency:
+      group: ${{ github.workflow }}-publish
+      cancel-in-progress: false
     permissions:
       contents: write # the vX.Y.Z and vX tags, and the GitHub release
     steps:
