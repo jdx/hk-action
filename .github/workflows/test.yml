@@ -248,6 +248,15 @@ jobs:
           working-directory: ${{ steps.fixture.outputs.seed }}
           github-annotations: "true"
 
+      # Off must also work with an hk that lacks --no-github-annotations.
+      - name: Annotations off
+        id: annotations-off
+        uses: $/
+        with:
+          version: ${{ env.HK_VERSION }}
+          working-directory: ${{ steps.fixture.outputs.seed }}
+          github-annotations: "false"
+
       - name: Check the PATH, base and annotation cases
         env:
           ON_PATH: ${{ steps.on-path.outputs.path }}
@@ -256,6 +265,8 @@ jobs:
           NO_BASE: ${{ steps.no-base.outcome }}
           NO_BASE_ANNOTATIONS: ${{ steps.no-base.outputs.github-annotations }}
           REQUIRED: ${{ steps.annotations-required.outcome }}
+          OFF: ${{ steps.annotations-off.outcome }}
+          OFF_ANNOTATIONS: ${{ steps.annotations-off.outputs.github-annotations }}
         run: |
           case "$ON_PATH" in "$RUNNER_TEMP"/hk-action/*) ;; *) echo "unexpected hk: $ON_PATH"; exit 1 ;; esac
           test "$ON_PATH_EXIT" = 0
@@ -263,6 +274,8 @@ jobs:
           test "$NO_BASE" = success
           test "$NO_BASE_ANNOTATIONS" = false
           test "$REQUIRED" = failure
+          test "$OFF" = success
+          test "$OFF_ANNOTATIONS" = false
 
   mise:
     runs-on: ubuntu-latest

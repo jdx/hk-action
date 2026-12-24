@@ -54,12 +54,19 @@ case "$INPUT_FILES" in
     ;;
 esac
 
-annotations=false
+annotations=false annotation_flags=()
+hk_help=$("$hk" "${cmd[0]}" --help 2>/dev/null) || true
 case "$INPUT_GITHUB_ANNOTATIONS" in
-  false) ;;
+  false)
+    # hk releases that have this flag annotate by themselves in GitHub Actions.
+    if [[ "$hk_help" == *--no-github-annotations* ]]; then
+      annotation_flags=(--no-github-annotations)
+    fi
+    ;;
   true | auto)
-    if "$hk" "${cmd[0]}" --help 2>/dev/null | grep -q -- '--github-annotations'; then
+    if [[ "$hk_help" == *--github-annotations* ]]; then
       annotations=true
+      annotation_flags=(--github-annotations)
     elif [ "$INPUT_GITHUB_ANNOTATIONS" = true ]; then
       die "hk $(hk_version_of "$hk") has no --github-annotations flag; use a newer hk or set github-annotations: auto"
     else
@@ -87,7 +94,7 @@ if [ -n "$INPUT_JUNIT_XML" ]; then
   reports+=(--junit-xml "$junit")
   output junit-xml "$junit"
 fi
-[ "$annotations" = false ] || reports+=(--github-annotations)
+reports+=(${annotation_flags[@]+"${annotation_flags[@]}"})
 output github-annotations "$annotations"
 
 full=("$hk" "${cmd[@]}" ${selection[@]+"${selection[@]}"} ${extra[@]+"${extra[@]}"} ${reports[@]+"${reports[@]}"})

@@ -71,7 +71,8 @@ inputs:
       Pass `--github-annotations`, which turns each finding into an inline
       annotation and writes a job summary. `auto` uses it when the installed
       hk has the flag and warns when it does not; `true` fails without it;
-      `false` never passes it.
+      `false` turns annotations and the summary off, passing
+      `--no-github-annotations` to an hk that would write them by itself.
     required: false
     default: auto
   sarif:
