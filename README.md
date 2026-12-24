@@ -192,13 +192,18 @@ Each hk step becomes one test case.
 
 ## Annotations
 
-`github-annotations` decides whether the action passes `--github-annotations`:
+`github-annotations` decides whether hk writes annotations and a job summary,
+through its `--github-annotations` flag:
 
 | Value | hk has the flag | hk lacks the flag |
 | --- | --- | --- |
 | `auto` (default) | passed | not passed, with a warning |
 | `true` | passed | the step fails |
 | `false` | not passed | not passed |
+
+Newer hk releases write annotations in GitHub Actions without the flag. With
+`false`, the action passes `--no-github-annotations` to those, so nothing is
+written.
 
 With the flag, hk prints one annotation per finding (errors as errors,
 warnings as warnings, notes as notices), each with its file, line and column,
