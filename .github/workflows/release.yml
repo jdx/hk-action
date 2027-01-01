@@ -109,6 +109,8 @@ jobs:
           ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
           ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
 
+  # Needs no draft: with `notes`, it makes the release itself.
+  #
   # Waits until the maintainer confirms this commit on the release site. Then it
   # makes the GitHub release and its tag, and after that moves the major tag to the
   # newest release (`moving_tags` in communique.toml). It stops if the release
