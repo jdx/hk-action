@@ -72,6 +72,12 @@ jobs:
 
       # --- passing: only clean.txt changed since the TODO commit -------------
 
+      # Never runs. GitHub only runs the actions in actions.lock, and
+      # `gh actions-lock` reads action.yml for `$/`, but not for `./`.
+      - name: List what action.yml uses in actions.lock
+        if: inputs.ref == 'never'
+        uses: $/
+
       - name: Check changed files, expecting a pass
         id: pass
         uses: ./

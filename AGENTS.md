@@ -8,7 +8,7 @@ Never tag, publish or change `VERSION` by hand. `start-release.yml` cuts `releas
 - Other pull requests can merge meanwhile. They go into the next release.
 - Never squash or rebase a release pull request, never force-push its branch, and never merge it by hand: the tag has to stay in `main`'s history.
 - If a check of the release fails, fix it on `main` and start the release again once the checks have passed there. If the version changes by that, close the old release pull request first. If publishing stops halfway, repeat the failed jobs of that run.
-- In `test.yml`, use the action as `./`, not as `$/`, which would test `main` instead of the release commit.
+- In `test.yml`, use the action as `./`, not as `$/`, which would test `main` instead of the release commit. One step that never runs keeps `$/`, so that `actions.lock` lists what `action.yml` uses. Update that file with `gh actions-lock --no-interactive --no-narrow --ignore-local-actions`.
 
 ## Replies about fixes
 
