@@ -5,11 +5,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Release commit to test
+        type: string
 
 permissions: {}
 
+# Runs on main aren't cancelled: a release starts from a commit that passed.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -19,10 +25,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: jdx/mise-action@v5.2.10
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           install_args: arbitre zizmor shellcheck
       # arbitre, shellcheck and zizmor, the same as `mise run lint` locally.
