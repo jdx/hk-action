@@ -263,9 +263,11 @@ needs no extra permission.
 `test` workflow runs the action against a throwaway repository with one passing
 and one failing hk step (`test/fixture.sh`) on Linux, macOS and Windows.
 
-Releases follow tak-action's flow: `release-plz` opens a `chore: release`
-pull request from conventional commits, and merging it tags `vX.Y.Z`, moves
-`vX`, and publishes a GitHub release.
+Releases run with [communique](https://communique.jdx.dev/guide/release-branches).
+`start-release.yml` cuts `release/<version>` from the newest commit on `main`
+that passed its checks, daily if a release is due or by hand. `release.yml`
+tests that commit and publishes it once the maintainer has confirmed it, which
+makes the tag `vX.Y.Z` and the GitHub release. Then it moves `vX`.
 
 ## License
 

@@ -1,0 +1,6 @@
+ignores:
+  - rule: actions-lock
+    file: action.yml
+    reason: >-
+      test.yml uses this action as `./`, so that a release tests its own commit. `gh actions-lock` can't list what such an action uses.
+      action.yml pins it to a full commit itself.

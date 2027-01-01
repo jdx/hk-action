@@ -7,17 +7,26 @@ name: test
 # clean.txt. The checkout under test is a depth-1 clone of the last, so
 # changed-files mode has to fetch its base the way it would after
 # actions/checkout.
+#
+# The action is used as `./`, never as `$/`: release.yml calls this on main to
+# test a release commit, and `$/` would be the action on main instead.
 
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Release commit to test
+        type: string
 
 permissions: {}
 
+# Runs on main aren't cancelled: a release starts from a commit that passed.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: test-${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 defaults:
@@ -42,8 +51,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Create the fixture
@@ -64,7 +74,7 @@ jobs:
 
       - name: Check changed files, expecting a pass
         id: pass
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.work }}
@@ -87,7 +97,7 @@ jobs:
       - name: Check all files, expecting a failure
         id: fail
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.work }}
@@ -110,7 +120,7 @@ jobs:
 
       - name: Changed since the first commit includes todo.txt
         id: changed-fail
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.work }}
@@ -132,8 +142,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Create the fixture
@@ -146,14 +157,14 @@ jobs:
       - name: No version
         id: no-version
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           working-directory: ${{ steps.fixture.outputs.seed }}
 
       - name: A version that is not a release number
         id: latest
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           version: latest
           working-directory: ${{ steps.fixture.outputs.seed }}
@@ -161,7 +172,7 @@ jobs:
       - name: Flags in command
         id: bad-command
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           command: check --all
@@ -170,7 +181,7 @@ jobs:
       - name: A flag where the hook name goes
         id: bad-hook
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           command: run --all
@@ -179,7 +190,7 @@ jobs:
       - name: A release that does not exist
         id: missing-release
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           version: "0.0.999"
           working-directory: ${{ steps.fixture.outputs.seed }}
@@ -200,14 +211,14 @@ jobs:
 
       # The install above put hk on PATH; reuse it without downloading.
       - name: Install once
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.seed }}
 
       - name: Use the hk on PATH
         id: on-path
-        uses: $/
+        uses: ./
         with:
           install: "false"
           version: ${{ env.HK_VERSION }}
@@ -221,7 +232,7 @@ jobs:
       - name: A version that differs from the hk on PATH
         id: path-mismatch
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           install: "false"
           version: "2.13.0"
@@ -230,7 +241,7 @@ jobs:
       # With no base (a new branch's first push), changed means all.
       - name: Changed with no base
         id: no-base
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.seed }}
@@ -242,7 +253,7 @@ jobs:
       - name: Annotations required
         id: annotations-required
         continue-on-error: true
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.seed }}
@@ -251,7 +262,7 @@ jobs:
       # Off must also work with an hk that lacks --no-github-annotations.
       - name: Annotations off
         id: annotations-off
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.seed }}
@@ -283,8 +294,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       # A step that needs a tool only mise.toml provides.
@@ -298,7 +310,7 @@ jobs:
 
       - name: Run with mise
         id: hk
-        uses: $/
+        uses: ./
         with:
           version: ${{ env.HK_VERSION }}
           working-directory: ${{ steps.fixture.outputs.seed }}
@@ -314,3 +326,15 @@ jobs:
           test "$EXIT_CODE" = 0
           mise which jq
           test "$(mise exec -- jq --version)" = jq-1.7.1
+
+  # One name for communique.toml, whatever the jobs above are called.
+  final:
+    needs: [check, inputs, mise]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
+      - run: echo "All jobs passed"
